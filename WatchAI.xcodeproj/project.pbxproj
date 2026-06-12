@@ -102,6 +102,11 @@
 			path = "WatchAI Watch AppUITests";
 			sourceTree = "<group>";
 		};
+		B4D73A892FDB7E720020C3D7 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -153,6 +158,7 @@
 		B4D73A272FDB7E6F0020C3D7 = {
 			isa = PBXGroup;
 			children = (
+				B4D73A892FDB7E720020C3D7 /* Shared */,
 				B4D73A322FDB7E6F0020C3D7 /* WatchAI */,
 				B4D73A402FDB7E700020C3D7 /* WatchAITests */,
 				B4D73A4A2FDB7E700020C3D7 /* WatchAIUITests */,
@@ -195,6 +201,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B4D73A322FDB7E6F0020C3D7 /* WatchAI */,
+				B4D73A892FDB7E720020C3D7 /* Shared */,
 			);
 			name = WatchAI;
 			packageProductDependencies = (
@@ -263,6 +270,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B4D73A572FDB7E700020C3D7 /* WatchAI Watch App */,
+				B4D73A892FDB7E720020C3D7 /* Shared */,
 			);
 			name = "WatchAI Watch App";
 			packageProductDependencies = (
@@ -688,6 +696,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = WatchAI;
+				INFOPLIST_KEY_NSCameraUsageDescription = "WatchAI usa la cámara para tomar fotos de los ejercicios y enviarlas a la IA.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -723,6 +732,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = WatchAI;
+				INFOPLIST_KEY_NSCameraUsageDescription = "WatchAI usa la cámara para tomar fotos de los ejercicios y enviarlas a la IA.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

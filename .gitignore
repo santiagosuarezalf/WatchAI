@@ -1,0 +1,16 @@
+# Xcode — estado personal del IDE y archivos generados
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
+
+# Swift Package Manager (si se agrega alguna dependencia en el futuro)
+.swiftpm/
+.build/

@@ -9,9 +9,20 @@ import SwiftUI
 
 @main
 struct WatchAIApp: App {
+    @StateObject private var store: ChatStore
+    @StateObject private var sync: SyncManager
+
+    init() {
+        let store = ChatStore()
+        _store = StateObject(wrappedValue: store)
+        _sync = StateObject(wrappedValue: SyncManager(store: store))
+    }
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            HomeView()
+                .environmentObject(store)
+                .environmentObject(sync)
         }
     }
 }
