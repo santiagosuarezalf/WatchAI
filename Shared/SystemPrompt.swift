@@ -4,13 +4,16 @@
 //
 //  El "cerebro de instrucciones": el prompt de sistema invisible que viaja en
 //  cada petición y le enseña a la IA a interpretar el tipo de pregunta y
-//  responder como Santiago necesita.
+//  responder como el estudiante lo necesita.
 //
 
 import Foundation
 
 enum SystemPrompt {
 
+    /// Punto de partida neutro. El perfil de verdad —carrera, semestre,
+    /// materias— lo escribe cada quien en Ajustes y queda guardado en su
+    /// dispositivo, nunca en el código.
     static let defaultProfile = """
     Soy estudiante universitario de una carrera de ingeniería, en los primeros \
     semestres. Explícame a ese nivel.

@@ -15,7 +15,7 @@ enum Provider: String, Codable, CaseIterable {
 
 // Quién escribió el mensaje.
 enum Role: String, Codable {
-    case user       // Santiago
+    case user       // quien pregunta
     case assistant  // la IA
 }
 
