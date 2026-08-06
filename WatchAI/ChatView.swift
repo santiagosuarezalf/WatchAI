@@ -17,7 +17,8 @@ struct ChatView: View {
     @State private var draft = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var pendingImages: [Data] = []   // fotos adjuntas sin enviar (JPEG listos)
+    @State private var streamingText = ""   // respuesta a medio llegar
+    @State private var pendingImages: [PendingImage] = []   // fotos adjuntas sin enviar (JPEG listos)
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showCamera = false
 
@@ -35,13 +36,21 @@ struct ChatView: View {
                                 .id(message.id)
                         }
                         if isLoading {
-                            HStack {
-                                ProgressView()
-                                Text("Pensando…")
-                                    .foregroundStyle(.secondary)
-                                Spacer()
+                            if streamingText.isEmpty {
+                                HStack {
+                                    ProgressView()
+                                    Text("Pensando…")
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal)
+                            } else {
+                                // La respuesta mientras se está escribiendo. Se ve
+                                // igual que una ya guardada, así no "salta" al terminar.
+                                MessageBubble(message: ChatMessage(role: .assistant,
+                                                                   text: streamingText))
+                                    .id(Self.streamingAnchor)
                             }
-                            .padding(.horizontal)
                         }
                     }
                     .padding(.vertical)
@@ -53,6 +62,11 @@ struct ChatView: View {
                         }
                     }
                 }
+                .onChange(of: streamingText) {
+                    // Seguir el texto que va apareciendo, sin animar cada
+                    // fragmento (serían decenas de animaciones por segundo).
+                    proxy.scrollTo(Self.streamingAnchor, anchor: .bottom)
+                }
             }
 
             if let errorMessage {
@@ -63,7 +77,7 @@ struct ChatView: View {
                     // La pregunta ya está en el chat, solo falta la respuesta
                     if messages.last?.role == .user && !isLoading {
                         Button {
-                            Task { await requestAnswer() }
+                            Task { await requestAnswer(force: true) }
                         } label: {
                             Label("Reintentar", systemImage: "arrow.clockwise")
                         }
@@ -79,7 +93,7 @@ struct ChatView: View {
         .sheet(isPresented: $showCamera) {
             CameraPicker { image in
                 if let jpeg = ImageDownsampler.jpeg(from: image) {
-                    pendingImages.append(jpeg)
+                    pendingImages.append(PendingImage(data: jpeg))
                 }
             }
             .ignoresSafeArea()
@@ -92,7 +106,7 @@ struct ChatView: View {
                 for item in items {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let jpeg = ImageDownsampler.jpeg(from: data) {
-                        pendingImages.append(jpeg)
+                        pendingImages.append(PendingImage(data: jpeg))
                     }
                 }
             }
@@ -114,15 +128,15 @@ struct ChatView: View {
         if !pendingImages.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(Array(pendingImages.enumerated()), id: \.offset) { index, data in
-                        Image(uiImage: UIImage(data: data) ?? UIImage())
+                    ForEach(pendingImages) { item in
+                        Image(uiImage: UIImage(data: item.data) ?? UIImage())
                             .resizable()
                             .scaledToFill()
                             .frame(width: 56, height: 56)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(alignment: .topTrailing) {
                                 Button {
-                                    pendingImages.remove(at: index)
+                                    pendingImages.removeAll { $0.id == item.id }
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.system(size: 16))
@@ -171,7 +185,7 @@ struct ChatView: View {
 
     private func sendDraft() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let jpegs = pendingImages   // ya vienen reducidos y en JPEG
+        let jpegs = pendingImages.map(\.data)   // ya vienen reducidos y en JPEG
         guard !text.isEmpty || !jpegs.isEmpty else { return }
         // Fotos sin texto → la app pone la instrucción de resolver por vos
         let messageText: String
@@ -185,20 +199,40 @@ struct ChatView: View {
         draft = ""
         pendingImages = []
         store.append(ChatMessage(role: .user, text: messageText, images: jpegs), to: chatID)
-        await requestAnswer()
+        // Lo pidió el usuario acá y ahora → se pregunta sí o sí
+        await requestAnswer(force: true)
     }
 
-    private func requestAnswer() async {
+    /// - force: true cuando el usuario lo pide explícitamente (enviar, reintentar).
+    ///   Si es false, se cede el turno cuando el otro dispositivo ya está preguntando.
+    private func requestAnswer(force: Bool = false) async {
+        guard store.claimAnswer(for: chatID, force: force) else { return }
         isLoading = true
         errorMessage = nil
+        streamingText = ""
         do {
-            try await AskService.requestAnswer(
-                chatID: chatID, store: store, profile: profile, compact: false)
+            try await AskService.streamAnswer(
+                chatID: chatID, store: store, profile: profile, compact: false) { piece in
+                    streamingText += piece
+                }
         } catch {
             errorMessage = error.localizedDescription
         }
+        streamingText = ""
+        store.releaseAnswer(for: chatID)
         isLoading = false
     }
+
+    /// Ancla de scroll de la respuesta en curso (no tiene ID propio como los mensajes).
+    private static let streamingAnchor = "streaming-answer"
+}
+
+/// Una foto adjunta todavía sin enviar. Lleva identidad propia para que al
+/// borrar una del medio SwiftUI no se confunda de miniatura (el índice no sirve:
+/// se corre al eliminar).
+struct PendingImage: Identifiable {
+    let id = UUID()
+    let data: Data
 }
 
 // Una burbuja de mensaje: foto arriba (si hay), texto abajo.

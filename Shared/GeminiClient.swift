@@ -12,32 +12,28 @@ struct GeminiClient: LLMClient {
     let apiKey: String
     var model = "gemini-2.5-flash"
 
-    func ask(messages: [ChatMessage], system: String) async throws -> String {
-        guard !apiKey.isEmpty else { throw LLMError.noAPIKey }
-
-        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent")!
+    /// Arma el pedido HTTP. `endpoint` distingue la respuesta de una sola vez
+    /// (`generateContent`) de la que llega por fragmentos (`streamGenerateContent`).
+    private func makeRequest(messages: [ChatMessage], system: String,
+                             endpoint: String) throws -> URLRequest {
+        let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(model):\(endpoint)")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         request.timeoutInterval = 60
         request.httpBody = try JSONEncoder().encode(GeminiRequest(messages: messages, system: system))
+        return request
+    }
 
-        let data: Data
-        let response: URLResponse
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw LLMError.network(error.localizedDescription)
-        }
-
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    /// Traduce el código HTTP al error de la app. No lanza nada si es 200.
+    private static func validate(status: Int, body: Data) throws {
         switch status {
         case 200:
-            break
+            return
         case 400, 401, 403:
             // Con key mala, Gemini responde 400 con "API key not valid"
-            let message = Self.errorMessage(in: data)
+            let message = errorMessage(in: body)
             if status != 400 || message.localizedCaseInsensitiveContains("api key") {
                 throw LLMError.invalidAPIKey
             }
@@ -47,8 +43,25 @@ struct GeminiClient: LLMClient {
         case 503:
             throw LLMError.overloaded
         default:
-            throw LLMError.server(code: status, message: Self.errorMessage(in: data))
+            throw LLMError.server(code: status, message: errorMessage(in: body))
         }
+    }
+
+    func ask(messages: [ChatMessage], system: String) async throws -> String {
+        guard !apiKey.isEmpty else { throw LLMError.noAPIKey }
+
+        let request = try makeRequest(messages: messages, system: system,
+                                      endpoint: "generateContent")
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw LLMError.network(error.localizedDescription)
+        }
+
+        try Self.validate(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
 
         let decoded = try JSONDecoder().decode(GeminiResponse.self, from: data)
 
@@ -66,6 +79,71 @@ struct GeminiClient: LLMClient {
             .joined()
         guard !text.isEmpty else { throw LLMError.emptyResponse }
         return text
+    }
+
+    /// Respuesta por fragmentos. Gemini la manda como Server-Sent Events:
+    /// una línea `data: {...}` por pedazo, cada una con el mismo formato JSON
+    /// que la respuesta completa pero con solo un trozo de texto adentro.
+    func stream(messages: [ChatMessage], system: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    guard !apiKey.isEmpty else { throw LLMError.noAPIKey }
+                    let request = try makeRequest(messages: messages, system: system,
+                                                  endpoint: "streamGenerateContent?alt=sse")
+
+                    let bytes: URLSession.AsyncBytes
+                    let response: URLResponse
+                    do {
+                        (bytes, response) = try await URLSession.shared.bytes(for: request)
+                    } catch {
+                        throw LLMError.network(error.localizedDescription)
+                    }
+
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard status == 200 else {
+                        // El cuerpo del error también llega en streaming: juntarlo
+                        // entero para poder leer el mensaje que explica qué pasó.
+                        var body = Data()
+                        for try await byte in bytes { body.append(byte) }
+                        try Self.validate(status: status, body: body)
+                        return
+                    }
+
+                    var receivedAnything = false
+                    for try await line in bytes.lines {
+                        guard line.hasPrefix("data:") else { continue }
+                        let json = line.dropFirst("data:".count)
+                            .trimmingCharacters(in: .whitespaces)
+                        guard let chunkData = json.data(using: .utf8),
+                              let chunk = try? JSONDecoder().decode(GeminiResponse.self, from: chunkData)
+                        else { continue }
+
+                        if let reason = chunk.promptFeedback?.blockReason, !reason.isEmpty {
+                            throw LLMError.blockedBySafety
+                        }
+                        if chunk.candidates?.first?.finishReason == "SAFETY" {
+                            throw LLMError.blockedBySafety
+                        }
+                        let piece = (chunk.candidates?.first?.content?.parts ?? [])
+                            .compactMap { $0.text }
+                            .joined()
+                        if !piece.isEmpty {
+                            receivedAnything = true
+                            continuation.yield(piece)
+                        }
+                    }
+
+                    guard receivedAnything else { throw LLMError.emptyResponse }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            // Si la vista desaparece y el consumidor suelta el stream,
+            // se corta también la petición HTTP.
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     private static func errorMessage(in data: Data) -> String {

@@ -71,4 +71,10 @@ struct Chat: Identifiable, Codable, Equatable {
     var title: String
     var messages: [ChatMessage] = []
     var createdAt = Date()
+
+    /// Marca de "alguien ya está esperando la respuesta de la IA para este chat".
+    /// Viaja en la sincronización para que el iPhone y el Watch no pregunten
+    /// lo mismo dos veces. Es una fecha (y no un Bool) para que el permiso
+    /// venza solo si el dispositivo que lo tomó se cerró a mitad de camino.
+    var answeringSince: Date?
 }

@@ -10,7 +10,9 @@ import SwiftUI
 
 struct WatchSettingsView: View {
     @State private var keyDraft = ""
-    @State private var hasKey = KeychainStore.read(KeychainStore.geminiKeyName) != nil
+    // Se relee en .onAppear: la key puede llegar del iPhone después de que
+    // SwiftUI construyó esta vista, y el valor inicial de @State no se recalcula.
+    @State private var hasKey = false
 
     var body: some View {
         ScrollView {
@@ -39,6 +41,9 @@ struct WatchSettingsView: View {
             .padding(.horizontal, 4)
         }
         .navigationTitle("Ajustes")
+        .onAppear {
+            hasKey = KeychainStore.read(KeychainStore.geminiKeyName) != nil
+        }
     }
 }
 

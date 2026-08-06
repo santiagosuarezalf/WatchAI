@@ -11,6 +11,28 @@ import Foundation
 protocol LLMClient {
     /// Manda la conversación completa (con el system prompt) y devuelve la respuesta de la IA.
     func ask(messages: [ChatMessage], system: String) async throws -> String
+
+    /// Lo mismo, pero entregando la respuesta de a pedazos a medida que se genera.
+    /// Una resolución paso a paso tarda 10-20 segundos: verla aparecer cambia
+    /// por completo la sensación de espera, sobre todo en el reloj.
+    func stream(messages: [ChatMessage], system: String) -> AsyncThrowingStream<String, Error>
+}
+
+extension LLMClient {
+    /// Respaldo para un proveedor que todavía no tenga streaming: se espera
+    /// la respuesta entera y se entrega de una sola vez.
+    func stream(messages: [ChatMessage], system: String) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    continuation.yield(try await ask(messages: messages, system: system))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
 }
 
 // Errores con mensajes claros, listos para mostrar en pantalla.

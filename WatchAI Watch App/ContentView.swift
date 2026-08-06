@@ -78,14 +78,9 @@ struct ContentView: View {
             var jpegs: [Data] = []
             for item in items {
                 guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-                // Las fotos del reloj ya vienen achicadas por watchOS.
-                // Solo recomprimimos si pesa mucho; si no, va tal cual
-                // (recomprimir un JPEG chico solo le quita calidad).
-                if data.count > 300_000 {
-                    jpegs.append(UIImage(data: data)?.jpegData(compressionQuality: 0.7) ?? data)
-                } else {
-                    jpegs.append(data)
-                }
+                // Las fotos del reloj ya vienen achicadas por watchOS; el
+                // reductor compartido devuelve el original si achicar no ayuda.
+                jpegs.append(ImageDownsampler.jpeg(from: data) ?? data)
             }
             guard !jpegs.isEmpty else { return }
             let instruction = jpegs.count > 1

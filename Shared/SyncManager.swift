@@ -9,6 +9,10 @@
 //  - Respaldo garantizado: transferFile (cola que sobrevive cierres de app).
 //  - API key: updateApplicationContext (siempre entrega la versión más nueva).
 //
+//  Se manda SOLO lo que cambió. El envío completo queda para cuando la sesión
+//  se activa, que es cuando el otro lado puede haberse perdido algo (o ser
+//  un reloj nuevo, recién emparejado).
+//
 
 import Foundation
 import Combine
@@ -23,20 +27,27 @@ final class SyncManager: NSObject, ObservableObject {
     private var session: WCSession { WCSession.default }
     private var syncTask: Task<Void, Never>?
 
+    /// Chats tocados desde el último envío. Se vacía al mandar.
+    private var dirtyChatIDs: Set<UUID> = []
+    /// Cuando es true, el próximo envío lleva el historial completo.
+    private var needsFullSync = true
+
     init(store: ChatStore) {
         self.store = store
         super.init()
         guard WCSession.isSupported() else { return }
         session.delegate = self
         session.activate()
-        store.onChange = { [weak self] in
-            self?.scheduleSync()
+        store.onChange = { [weak self] changed in
+            self?.scheduleSync(dirty: changed)
         }
     }
 
     /// Espera medio segundo antes de mandar, para agrupar cambios seguidos
     /// (ej.: la pregunta y su respuesta viajan en un solo envío).
-    func scheduleSync() {
+    func scheduleSync(dirty: Set<UUID> = [], full: Bool = false) {
+        if full { needsFullSync = true }
+        dirtyChatIDs.formUnion(dirty)
         syncTask?.cancel()
         syncTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.5))
@@ -57,10 +68,22 @@ final class SyncManager: NSObject, ObservableObject {
 
     private func sendChats() {
         guard session.activationState == .activated else { return }
+
+        let full = needsFullSync
         // Para sincronizar, las fotos viajan como miniaturas: el otro
         // dispositivo no necesita los 2048 px (el original queda donde se tomó).
-        let payload = store.chats.map { syncCopy(of: $0) }
+        let selected = full ? store.chats : store.chats.filter { dirtyChatIDs.contains($0.id) }
+        let deleted = Array(store.deletedChatIDs)
+        guard !selected.isEmpty || !deleted.isEmpty else { return }
+
+        let payload = SyncPayload(chats: selected.map { syncCopy(of: $0) },
+                                  deletedChatIDs: deleted)
         guard let data = try? JSONEncoder().encode(payload) else { return }
+
+        // A partir de acá se considera entregado: si el canal falla, el
+        // envío completo al reactivar la sesión vuelve a poner todo al día.
+        needsFullSync = false
+        dirtyChatIDs.removeAll()
 
         if session.isReachable {
             if data.count < Self.fastChannelLimit {
@@ -69,8 +92,8 @@ final class SyncManager: NSObject, ObservableObject {
                 }
             } else {
                 // Demasiado grande junto → va de a un chat por vez
-                for chat in payload {
-                    sendSingleChat(chat)
+                for chat in payload.chats {
+                    sendSingleChat(chat, deleted: deleted)
                 }
             }
         } else {
@@ -81,10 +104,12 @@ final class SyncManager: NSObject, ObservableObject {
         }
     }
 
-    private func sendSingleChat(_ chat: Chat) {
-        if let data = try? JSONEncoder().encode([chat]), data.count < Self.fastChannelLimit {
+    private func sendSingleChat(_ chat: Chat, deleted: [UUID]) {
+        if let data = try? JSONEncoder().encode(SyncPayload(chats: [chat], deletedChatIDs: deleted)),
+           data.count < Self.fastChannelLimit {
             session.sendMessageData(data, replyHandler: nil, errorHandler: nil)
-        } else if let data = try? JSONEncoder().encode([strippedOfImages(chat)]),
+        } else if let data = try? JSONEncoder().encode(
+            SyncPayload(chats: [strippedOfImages(chat)], deletedChatIDs: deleted)),
                   data.count < Self.fastChannelLimit {
             // Ni con miniaturas cabe → viaja al menos el texto completo
             session.sendMessageData(data, replyHandler: nil, errorHandler: nil)
@@ -96,7 +121,7 @@ final class SyncManager: NSObject, ObservableObject {
         var copy = chat
         copy.messages = chat.messages.map { message in
             var m = message
-            m.images = message.images.map { Self.thumbnail($0) }
+            m.images = message.images.map { ImageDownsampler.thumbnail($0) }
             return m
         }
         return copy
@@ -112,24 +137,6 @@ final class SyncManager: NSObject, ObservableObject {
         return copy
     }
 
-    private static func thumbnail(_ data: Data, maxDimension: CGFloat = 384,
-                                  quality: CGFloat = 0.45) -> Data {
-#if canImport(UIKit)
-        guard let image = UIImage(data: data) else { return data }
-        let scale = min(1, maxDimension / max(image.size.width, image.size.height))
-        let newSize = CGSize(width: image.size.width * scale,
-                             height: image.size.height * scale)
-        UIGraphicsBeginImageContextWithOptions(newSize, false, 1)
-        defer { UIGraphicsEndImageContext() }
-        image.draw(in: CGRect(origin: .zero, size: newSize))
-        guard let resized = UIGraphicsGetImageFromCurrentImageContext(),
-              let jpeg = resized.jpegData(compressionQuality: quality) else { return data }
-        return jpeg.count < data.count ? jpeg : data
-#else
-        return data
-#endif
-    }
-
     private func sendChatsAsFile(_ data: Data) {
         // Solo importa el estado más nuevo: cancela envíos viejos en cola
         for transfer in session.outstandingFileTransfers {
@@ -142,9 +149,30 @@ final class SyncManager: NSObject, ObservableObject {
     }
 
     private func receiveChats(_ data: Data) {
-        guard let incoming = try? JSONDecoder().decode([Chat].self, from: data) else { return }
-        store.merge(incoming)
+        if let payload = try? JSONDecoder().decode(SyncPayload.self, from: data) {
+            store.merge(payload.chats, deleted: payload.deletedChatIDs)
+        } else if let legacy = try? JSONDecoder().decode([Chat].self, from: data) {
+            // Formato anterior (un array de chats pelado), por si el otro
+            // dispositivo todavía tiene una versión vieja instalada.
+            store.merge(legacy)
+        }
     }
+
+    /// El iPhone es el dueño de la API key: se la reenvía al reloj cada vez
+    /// que la sesión se activa. Así un Watch recién emparejado la recibe sin
+    /// que haya que volver a pegarla a mano en Ajustes.
+    private func resendAPIKeyIfOwner() {
+#if os(iOS)
+        guard let key = KeychainStore.read(KeychainStore.geminiKeyName), !key.isEmpty else { return }
+        sendAPIKey(key)
+#endif
+    }
+}
+
+/// Lo que viaja en cada sincronización: los chats y las lápidas de los borrados.
+struct SyncPayload: Codable {
+    var chats: [Chat]
+    var deletedChatIDs: [UUID] = []
 }
 
 // Los métodos del delegate llegan en un hilo secundario → nonisolated,
@@ -154,7 +182,10 @@ extension SyncManager: WCSessionDelegate {
     nonisolated func session(_ session: WCSession,
                              activationDidCompleteWith activationState: WCSessionActivationState,
                              error: Error?) {
-        Task { @MainActor in self.scheduleSync() }
+        Task { @MainActor in
+            self.resendAPIKeyIfOwner()
+            self.scheduleSync(full: true)
+        }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
@@ -185,6 +216,11 @@ extension SyncManager: WCSessionDelegate {
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
+        // Se cambió el reloj emparejado → hay que reenviarle todo al nuevo
+        Task { @MainActor in
+            self.resendAPIKeyIfOwner()
+            self.scheduleSync(full: true)
+        }
     }
 #endif
 }

@@ -18,6 +18,7 @@ struct ChatDetailView: View {
     @State private var draft = ""
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var streamingText = ""   // respuesta a medio llegar
     @State private var photoItems: [PhotosPickerItem] = []
 
     private var messages: [ChatMessage] {
@@ -34,11 +35,19 @@ struct ChatDetailView: View {
                     }
 
                     if isLoading {
-                        HStack(spacing: 6) {
-                            ProgressView()
-                            Text("Pensando…")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                        if streamingText.isEmpty {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                Text("Pensando…")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
+                            // La respuesta mientras se escribe: en el reloj es
+                            // donde más se agradece no mirar un spinner 15 segundos.
+                            WatchBubble(message: ChatMessage(role: .assistant,
+                                                             text: streamingText))
+                                .id(Self.streamingAnchor)
                         }
                     }
 
@@ -48,7 +57,7 @@ struct ChatDetailView: View {
                             .foregroundStyle(.red)
                         if messages.last?.role == .user && !isLoading {
                             Button {
-                                Task { await requestAnswer() }
+                                Task { await requestAnswer(force: true) }
                             } label: {
                                 Label("Reintentar", systemImage: "arrow.clockwise")
                                     .font(.footnote)
@@ -78,6 +87,11 @@ struct ChatDetailView: View {
                     }
                 }
             }
+            .onChange(of: streamingText) {
+                // Seguir el texto que va apareciendo, sin animar cada
+                // fragmento (serían decenas de animaciones por segundo).
+                proxy.scrollTo(Self.streamingAnchor, anchor: .bottom)
+            }
         }
         .task {
             // Pregunta pendiente de respuesta → se pide al abrir el chat
@@ -98,19 +112,15 @@ struct ChatDetailView: View {
             var jpegs: [Data] = []
             for item in items {
                 guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-                // Solo recomprimir si pesa mucho (ver ContentView)
-                if data.count > 300_000 {
-                    jpegs.append(UIImage(data: data)?.jpegData(compressionQuality: 0.7) ?? data)
-                } else {
-                    jpegs.append(data)
-                }
+                // Mismo criterio que en el iPhone, ahora que el reductor es compartido
+                jpegs.append(ImageDownsampler.jpeg(from: data) ?? data)
             }
             guard !jpegs.isEmpty else { return }
             let instruction = jpegs.count > 1
                 ? "Lee las imágenes (pueden ser partes del mismo ejercicio o varios ejercicios), resuélvelos y explica los pasos."
                 : "Lee la imagen, identifica el tipo de ejercicio, resuélvelo y explica los pasos."
             store.append(ChatMessage(role: .user, text: instruction, images: jpegs), to: chatID)
-            await requestAnswer()
+            await requestAnswer(force: true)
         }
     }
 
@@ -119,20 +129,31 @@ struct ChatDetailView: View {
         guard !text.isEmpty else { return }
         draft = ""
         store.append(ChatMessage(role: .user, text: text), to: chatID)
-        await requestAnswer()
+        await requestAnswer(force: true)
     }
 
-    private func requestAnswer() async {
+    /// - force: true cuando el usuario lo pide explícitamente (enviar, reintentar).
+    ///   Si es false, se cede el turno cuando el iPhone ya está preguntando lo mismo.
+    private func requestAnswer(force: Bool = false) async {
+        guard store.claimAnswer(for: chatID, force: force) else { return }
         isLoading = true
         errorMessage = nil
+        streamingText = ""
         do {
-            try await AskService.requestAnswer(
-                chatID: chatID, store: store, profile: profile, compact: true)
+            try await AskService.streamAnswer(
+                chatID: chatID, store: store, profile: profile, compact: true) { piece in
+                    streamingText += piece
+                }
         } catch {
             errorMessage = error.localizedDescription
         }
+        streamingText = ""
+        store.releaseAnswer(for: chatID)
         isLoading = false
     }
+
+    /// Ancla de scroll de la respuesta en curso (no tiene ID propio como los mensajes).
+    private static let streamingAnchor = "streaming-answer"
 }
 
 // Burbuja compacta para el reloj: pregunta en gris, respuesta con

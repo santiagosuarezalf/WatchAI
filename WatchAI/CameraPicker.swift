@@ -46,29 +46,3 @@ struct CameraPicker: UIViewControllerRepresentable {
         }
     }
 }
-
-// Achica fotos a máx. 3072 px (~360 DPI en hoja carta, calidad de escáner)
-// usando ImageIO, la API de Apple para esto: maneja HEIC, HDR y orientación
-// sin sorpresas (dibujar en un lienzo a mano producía imágenes negras con HDR).
-enum ImageDownsampler {
-
-    static func jpeg(from data: Data, maxDimension: CGFloat = 3072,
-                     quality: CGFloat = 0.8) -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,   // respeta la orientación
-            kCGImageSourceThumbnailMaxPixelSize: maxDimension,
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            return nil
-        }
-        return UIImage(cgImage: cgImage).jpegData(compressionQuality: quality)
-    }
-
-    static func jpeg(from image: UIImage, maxDimension: CGFloat = 3072,
-                     quality: CGFloat = 0.8) -> Data? {
-        guard let raw = image.jpegData(compressionQuality: 0.9) else { return nil }
-        return jpeg(from: raw, maxDimension: maxDimension, quality: quality)
-    }
-}

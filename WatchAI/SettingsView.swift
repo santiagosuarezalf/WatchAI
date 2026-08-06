@@ -11,7 +11,9 @@ struct SettingsView: View {
     @EnvironmentObject private var sync: SyncManager
     @AppStorage("academicProfile") private var profile = SystemPrompt.defaultProfile
     @State private var apiKeyDraft = ""
-    @State private var hasSavedKey = KeychainStore.read(KeychainStore.geminiKeyName) != nil
+    // Igual que en el Watch: se relee en .onAppear en vez de congelarse
+    // en el valor que hubiera al construir la vista.
+    @State private var hasSavedKey = false
 
     var body: some View {
         Form {
@@ -61,6 +63,9 @@ struct SettingsView: View {
         }
         .navigationTitle("Ajustes")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            hasSavedKey = KeychainStore.read(KeychainStore.geminiKeyName) != nil
+        }
     }
 }
 
