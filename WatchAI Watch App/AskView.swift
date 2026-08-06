@@ -21,7 +21,7 @@ struct AskView: View {
             } label: {
                 Label("Preguntar", systemImage: "paperplane.fill")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(.horizontal, 4)

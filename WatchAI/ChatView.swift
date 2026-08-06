@@ -18,6 +18,7 @@ struct ChatView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var streamingText = ""   // respuesta a medio llegar
+    @FocusState private var isInputFocused: Bool
     @State private var pendingImages: [PendingImage] = []   // fotos adjuntas sin enviar (JPEG listos)
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var showCamera = false
@@ -54,7 +55,20 @@ struct ChatView: View {
                         }
                     }
                     .padding(.vertical)
+                    // Tocar la conversación también cierra el teclado. Va como
+                    // gesto simultáneo para no pisar la selección de texto de
+                    // las burbujas, que se activa con pulsación larga.
+                    .simultaneousGesture(TapGesture().onEnded {
+                        isInputFocused = false
+                    })
                 }
+                // Abrir un chat existente muestra lo último, como cualquier app
+                // de mensajes. El .onChange de abajo solo actúa cuando llega o
+                // se envía un mensaje, así que sin esto arrancaba arriba.
+                .defaultScrollAnchor(.bottom)
+                // Arrastrar hacia abajo baja el teclado siguiendo el dedo,
+                // como en Mensajes. Sin esto no había ninguna forma de cerrarlo.
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.count) {
                     if let lastID = messages.last?.id {
                         withAnimation {
@@ -81,7 +95,7 @@ struct ChatView: View {
                         } label: {
                             Label("Reintentar", systemImage: "arrow.clockwise")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.glass)
                     }
                 }
                 .padding(.horizontal)
@@ -152,33 +166,47 @@ struct ChatView: View {
         }
     }
 
+    // Los controles van dentro de un GlassEffectContainer: es lo que hace que
+    // las piezas de vidrio cercanas se reconozcan entre sí y se fundan al
+    // acercarse, en vez de ser cuatro burbujas sueltas.
     private var inputBar: some View {
-        HStack(spacing: 8) {
-            if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                Button {
-                    showCamera = true
-                } label: {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 20))
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 8) {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        showCamera = true
+                    } label: {
+                        Image(systemName: "camera.fill")
+                            .font(.system(size: 18))
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.glass)
+                    .disabled(isLoading)
                 }
+                PhotosPicker(selection: $photoItems, maxSelectionCount: 5, matching: .images) {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 18))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.glass)
                 .disabled(isLoading)
+                TextField("Repreguntar…", text: $draft, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($isInputFocused)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .glassEffect(.regular, in: .capsule)
+                Button {
+                    Task { await sendDraft() }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(isLoading ||
+                          (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingImages.isEmpty))
             }
-            PhotosPicker(selection: $photoItems, maxSelectionCount: 5, matching: .images) {
-                Image(systemName: "photo.on.rectangle")
-                    .font(.system(size: 20))
-            }
-            .disabled(isLoading)
-            TextField("Repreguntar…", text: $draft, axis: .vertical)
-                .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
-            Button {
-                Task { await sendDraft() }
-            } label: {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 30))
-            }
-            .disabled(isLoading ||
-                      (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingImages.isEmpty))
         }
         .padding()
     }

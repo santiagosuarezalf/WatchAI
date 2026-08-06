@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- WatchAI · Dirección A: "Radical"
+       El signo de raíz inscrito en una esfera: matemática y reloj en una
+       sola figura. El anillo lee como bisel; el radical, como manecilla. -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="512" cy="512" r="310" stroke-width="34"/>
+    <path d="M 372 532 L 432 612 L 530 412 L 660 412" stroke-width="38"/>
+  </g>
+</svg>

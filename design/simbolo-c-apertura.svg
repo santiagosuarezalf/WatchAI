@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- WatchAI · Dirección C: "Apertura"
+       Anillo partido en tres arcos, como el diafragma de una cámara: la app
+       se usa fotografiando el ejercicio. El punto central lo asienta y le da
+       lectura de lente. Circular, así que también dialoga con el reloj.
+       Circunferencia = 2·π·300 ≈ 1884.96 → 3 tramos de 628.32 (538.32 + 90 de aire). -->
+  <g stroke="#FFFFFF" fill="none">
+    <circle cx="512" cy="512" r="300" stroke-width="64"
+            stroke-dasharray="538.32 90" stroke-linecap="butt"
+            transform="rotate(-90 512 512)"/>
+    <circle cx="512" cy="512" r="46" fill="#FFFFFF" stroke="none"/>
+  </g>
+</svg>

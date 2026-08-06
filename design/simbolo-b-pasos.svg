@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- WatchAI · Dirección B: "Pasos"
+       Tres trazos que se acortan: el desarrollo paso a paso convergiendo
+       en el resultado. Sin círculo ni marco; la silueta redondeada del
+       ícono ya es el contenedor. Minimalismo de escuela suiza. -->
+  <g stroke="#FFFFFF" stroke-width="58" stroke-linecap="round">
+    <line x1="302" y1="400" x2="722" y2="400"/>
+    <line x1="302" y1="512" x2="612" y2="512"/>
+    <line x1="302" y1="624" x2="502" y2="624"/>
+  </g>
+</svg>

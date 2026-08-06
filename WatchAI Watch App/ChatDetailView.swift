@@ -62,6 +62,7 @@ struct ChatDetailView: View {
                                 Label("Reintentar", systemImage: "arrow.clockwise")
                                     .font(.footnote)
                             }
+                            .buttonStyle(.glass)
                         }
                     }
 
@@ -77,9 +78,12 @@ struct ChatDetailView: View {
                         Label("Agregar fotos", systemImage: "photo")
                             .font(.footnote)
                     }
+                    .buttonStyle(.glass)
                     .disabled(isLoading)
                 }
             }
+            // Igual que en el iPhone: al abrir un chat existente se ve lo último.
+            .defaultScrollAnchor(.bottom)
             .onChange(of: messages.count) {
                 if let lastID = messages.last?.id {
                     withAnimation {

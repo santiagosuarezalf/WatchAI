@@ -91,9 +91,15 @@ struct HomeView: View {
             Text("Fotografiar ejercicio")
                 .font(.headline)
         }
+        // El contenido manda su propio color: sin esto hereda el de acento y,
+        // sobre un vidrio tintado del mismo tono, desaparece.
+        .foregroundStyle(.tint)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 28)
-        .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 20))
+        // Vidrio neutro, sin tintar: deja pasar el fondo y se lee como cristal.
+        // Tintado con el color de acento quedaba como un rectángulo plano.
+        // .interactive() hace que responda al dedo mientras se mantiene apretado.
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
     }
 
     private var chatList: some View {

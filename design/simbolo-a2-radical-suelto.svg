@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- WatchAI · Variante A2: el radical sin bisel.
+       Mismo concepto que A, pero el anillo se va y el signo crece. Gana peso
+       y lee mejor en tamaños chicos; pierde la lectura de esfera de reloj. -->
+  <path d="M 300 560 L 396 688 L 552 368 L 748 368"
+        fill="none" stroke="#FFFFFF" stroke-width="72"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
