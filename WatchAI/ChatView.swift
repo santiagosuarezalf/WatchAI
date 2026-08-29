@@ -267,14 +267,6 @@ struct PendingImage: Identifiable {
 struct MessageBubble: View {
     let message: ChatMessage
 
-    // Interpreta el Markdown de una línea (**negritas**, *cursivas*).
-    private func markdown(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options))
-            ?? AttributedString(text)
-    }
-
     var body: some View {
         HStack {
             if message.role == .user { Spacer(minLength: 40) }
@@ -294,12 +286,12 @@ struct MessageBubble: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(message.text.answerLines) { line in
                             if line.isEquation {
-                                Text(line.text)
+                                Text(line.text.inlineMarkdown)
                                     .font(.system(.title3, design: .serif))
                                     .frame(maxWidth: .infinity, alignment: .center)
                                     .padding(.vertical, 2)
                             } else {
-                                Text(markdown(line.text))
+                                Text(line.text.inlineMarkdown)
                             }
                         }
                     }

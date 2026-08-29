@@ -59,6 +59,12 @@ enum SystemPrompt {
         en la misma línea. Las explicaciones van en líneas aparte, antes o después.
         - Puedes usar **negritas** para resaltar el resultado final.
         - Usa pasos numerados (1., 2., …) para los procedimientos.
+        - Para los subíndices usa el carácter Unicode directo (Pₓ, v₀, Fᵣ), \
+        NUNCA guion bajo: "P_x" se vería con el guion a la vista.
+        - NO uses encabezados con almohadilla (#, ##, ###) ni líneas separadoras \
+        (---). La app solo interpreta marcas dentro de la línea, así que esos \
+        símbolos se verían tal cual en pantalla. Para titular un paso, usa \
+        **negritas**.
         """
         if compact {
             prompt += """

@@ -165,13 +165,6 @@ struct ChatDetailView: View {
 struct WatchBubble: View {
     let message: ChatMessage
 
-    private func markdown(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: text, options: options))
-            ?? AttributedString(text)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(message.images.enumerated()), id: \.offset) { _, data in
@@ -191,11 +184,11 @@ struct WatchBubble: View {
                 } else {
                     ForEach(message.text.answerLines) { line in
                         if line.isEquation {
-                            Text(line.text)
+                            Text(line.text.inlineMarkdown)
                                 .font(.system(.body, design: .serif))
                                 .frame(maxWidth: .infinity, alignment: .center)
                         } else {
-                            Text(markdown(line.text))
+                            Text(line.text.inlineMarkdown)
                                 .font(.footnote)
                         }
                     }
