@@ -41,6 +41,7 @@ enum LLMError: LocalizedError {
     case invalidAPIKey
     case rateLimited
     case overloaded
+    case modelUnavailable(String)
     case network(String)
     case blockedBySafety
     case emptyResponse
@@ -56,6 +57,8 @@ enum LLMError: LocalizedError {
             return "Límite de uso alcanzado (capa gratuita). Esperá un minuto y volvé a intentar."
         case .overloaded:
             return "Los servidores de Gemini están saturados ahora mismo. Esperá unos segundos y reintentá."
+        case .modelUnavailable(let model):
+            return "El modelo \(model) ya no está disponible. Hay que actualizarlo en GeminiClient."
         case .network(let detail):
             return "Problema de conexión: \(detail)"
         case .blockedBySafety:
